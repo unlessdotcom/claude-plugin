@@ -50,7 +50,47 @@ Secure traits are the `traits` of the identify JWT that the user's backend signs
 
 ## 5. Set up secure identification
 
-Unless reads the traits from a JWT that the user's backend signs and the page passes to the Unless snippet. Fetch `https://docs.unless.com/getting-started/identifying-users.md` and follow it. It contains the full guide and the JavaScript API pages it uses.
+Unless reads the traits from a JWT that the user's backend signs and the page passes to the Unless snippet. The JWT must meet these requirements:
+
+- **Algorithm**: HS256, signed with the account's Unless API key from the dashboard.
+- **`sub`**: required, a stable user ID that equals the identifier the page passes to Unless.
+- **`exp`**: the expiry in seconds, at most one hour ahead.
+- **`traits`**: the secure traits. Unless stores them in the visitor's `secureProfile` and fills the procedure's auth from them. Name a per-user access token `authToken`: Unless then makes sure it never reaches the browser or the logs.
+
+```json
+{
+  "sub": "user_123",
+  "traits": { "authToken": "short-lived-token-of-this-customer" },
+  "exp": 1769509999
+}
+```
+
+When the identifier and the JWT are known before the Unless snippet loads, set them first:
+
+```html
+<script>
+  window.TxtOptions = { customIdentifier: "user_123", jwt: token }
+</script>
+<!-- the Unless snippet -->
+```
+
+When the user only logs in after the page has loaded, set `autoInitialize: false` so Unless waits, and call `Txt.initialize` once the user is known. `Txt` only exists once the snippet has loaded, which it announces with the `txt-loaded` event:
+
+```js
+window.TxtOptions = { autoInitialize: false }
+
+Txt.initialize({ identifier: "user_123", jwt: token })
+```
+
+Keep the JWT fresh with `Txt.setJwt(newJwt)`, which also refreshes open chat connections. Define `Txt.onJwtExpired` as the fallback for a JWT that expired anyway, for example after a device was asleep. The AI component calls it when the server rejects the JWT as expired and retries with the JWT it returns. When it returns nothing, the same JWT or throws, the visitor is asked to refresh the page.
+
+```js
+window.Txt.onJwtExpired = async () => {
+  return await fetch("/api/unless/identify-jwt").then((res) => res.text())
+}
+```
+
+When Unless rejects the JWT as invalid, check the signing key and that the algorithm is HS256. A JWT without `sub`, or with a `sub` that differs from the identifier, does not identify the user.
 
 First check what is already there. Search the user's code for `TxtOptions`, `Txt.initialize`, `Txt.setJwt`, `Txt.onJwtExpired` and a backend that signs a JWT with the Unless API key. Reuse what exists and only fill the gaps.
 
@@ -60,7 +100,7 @@ When the user's code is available in this session, implement it, following the c
 - **Frontend**: set `window.TxtOptions` with `customIdentifier` and `jwt` before the Unless snippet loads. When the user only logs in after the page has loaded, as in most single page apps, set `autoInitialize: false` and call `Txt.initialize({ identifier, jwt })` once the user is known, with the same ID as `sub`.
 - **Refreshing**: call `Txt.setJwt(newJwt)` before the token expires, and define `Txt.onJwtExpired` to return a fresh JWT from the backend endpoint, as the fallback after a device has been asleep.
 
-Show the full diff and let the user review it. When the code is not available, write a short handover for their developer instead: the steps above, the exact trait names, and the docs link.
+Show the full diff and let the user review it. When the code is not available, write a short handover for their developer instead: the steps above, the exact trait names, and a link to the guide for developers, `https://docs.unless.com/getting-started/identifying-users/`.
 
 ## 6. Write the reference and the description
 
